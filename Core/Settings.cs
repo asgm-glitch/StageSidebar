@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using Microsoft.Win32;
 
@@ -69,15 +69,15 @@ public partial class Settings
     public List<List<long>> Stages { get; set; } = new();
     public List<string> Pinned { get; set; } = new();
 
-    static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StageSidebar", "settings.json");
+    static readonly string FilePath = Path.Combine(AppLog.LogDirectory, "settings.json");
 
     public static Settings Load()
     {
         var s = Read(FilePath);
         if (s == null)
         {
-            try { if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".corrupt", true); } catch { }
+            try { if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".corrupt", true); }
+            catch (Exception ex) { AppLog.Error("Settings.BackupCorrupt", ex); }
             s = Read(FilePath + ".bak") ?? new();
         }
         if (!s.ThemeApplied) // the app's own theme, once
@@ -105,7 +105,7 @@ public partial class Settings
             if (File.Exists(FilePath)) File.Replace(temp, FilePath, FilePath + ".bak");
             else File.Move(temp, FilePath);
         }
-        catch { }
+        catch (Exception ex) { AppLog.Error("Settings.Save", ex); }
     }
 
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

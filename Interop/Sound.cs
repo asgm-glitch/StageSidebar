@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace StageSidebar;
@@ -62,58 +62,94 @@ static class Sound
         int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
     }
 
+    static void ReleaseCom(object? obj)
+    {
+        if (obj != null && Marshal.IsComObject(obj)) Marshal.ReleaseComObject(obj);
+    }
+
     // 1 = playing, 2 = muted; keyed by lower-case process name
     public static Dictionary<string, int> States()
     {
         var found = new Dictionary<string, int>();
+        object? devices = null, device = null, made = null, sessions = null;
         try
         {
-            ((IDevices)new Enumerator()).GetDefaultAudioEndpoint(0, 1, out var device);
+            devices = new Enumerator();
+            ((IDevices)devices).GetDefaultAudioEndpoint(0, 1, out var dev);
+            device = dev;
             var iid = typeof(IManager).GUID;
-            device.Activate(ref iid, 23, IntPtr.Zero, out var made);
-            ((IManager)made).GetSessionEnumerator(out var sessions);
-            sessions.GetCount(out int count);
+            dev.Activate(ref iid, 23, IntPtr.Zero, out made);
+            ((IManager)made).GetSessionEnumerator(out var enumSessions);
+            sessions = enumSessions;
+            enumSessions.GetCount(out int count);
             for (int i = 0; i < count; i++)
             {
-                sessions.GetSession(i, out var session);
-                ((ISession)session).GetProcessId(out int pid);
-                ((ISession)session).GetState(out int state);
-                ((IVolume)session).GetMute(out bool muted);
-                if (!muted && state != 1) continue;
-                try { using var p = Process.GetProcessById(pid); found[p.ProcessName.ToLowerInvariant()] = muted ? 2 : 1; }
-                catch (ArgumentException) { }
+                object? session = null;
+                try
+                {
+                    enumSessions.GetSession(i, out session);
+                    ((ISession)session).GetProcessId(out int pid);
+                    ((ISession)session).GetState(out int state);
+                    ((IVolume)session).GetMute(out bool muted);
+                    if (!muted && state != 1) continue;
+                    try { using var p = Process.GetProcessById(pid); found[p.ProcessName.ToLowerInvariant()] = muted ? 2 : 1; }
+                    catch (ArgumentException) { }
+                }
+                finally { ReleaseCom(session); }
             }
         }
         catch { }
+        finally
+        {
+            ReleaseCom(sessions);
+            ReleaseCom(made);
+            ReleaseCom(device);
+            ReleaseCom(devices);
+        }
         return found;
     }
 
     public static void ToggleMute(string app)
     {
+        object? devices = null, device = null, made = null, sessions = null;
         try
         {
-            var devices = (IDevices)new Enumerator();
-            devices.GetDefaultAudioEndpoint(0, 1, out var device);
+            devices = new Enumerator();
+            ((IDevices)devices).GetDefaultAudioEndpoint(0, 1, out var dev);
+            device = dev;
             var iid = typeof(IManager).GUID;
-            device.Activate(ref iid, 23, IntPtr.Zero, out var made);
-            ((IManager)made).GetSessionEnumerator(out var sessions);
-            sessions.GetCount(out int count);
+            dev.Activate(ref iid, 23, IntPtr.Zero, out made);
+            ((IManager)made).GetSessionEnumerator(out var enumSessions);
+            sessions = enumSessions;
+            enumSessions.GetCount(out int count);
             bool? mute = null;
             for (int i = 0; i < count; i++)
             {
-                sessions.GetSession(i, out var session);
-                ((ISession)session).GetProcessId(out int pid);
+                object? session = null;
                 try
                 {
-                    using var p = Process.GetProcessById(pid);
-                    if (!p.ProcessName.Equals(app, StringComparison.OrdinalIgnoreCase)) continue;
+                    enumSessions.GetSession(i, out session);
+                    ((ISession)session).GetProcessId(out int pid);
+                    try
+                    {
+                        using var p = Process.GetProcessById(pid);
+                        if (!p.ProcessName.Equals(app, StringComparison.OrdinalIgnoreCase)) continue;
+                    }
+                    catch (ArgumentException) { continue; }
+                    var volume = (IVolume)session;
+                    if (mute == null) { volume.GetMute(out bool now); mute = !now; }
+                    volume.SetMute(mute.Value, IntPtr.Zero);
                 }
-                catch (ArgumentException) { continue; }
-                var volume = (IVolume)session;
-                if (mute == null) { volume.GetMute(out bool now); mute = !now; }
-                volume.SetMute(mute.Value, IntPtr.Zero);
+                finally { ReleaseCom(session); }
             }
         }
         catch { } // no audio device
+        finally
+        {
+            ReleaseCom(sessions);
+            ReleaseCom(made);
+            ReleaseCom(device);
+            ReleaseCom(devices);
+        }
     }
 }

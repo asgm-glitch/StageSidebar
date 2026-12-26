@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using Forms = System.Windows.Forms;
 
@@ -73,6 +73,7 @@ public partial class MainWindow
         var map = new System.Drawing.Bitmap(96, 54);
         using var g = System.Drawing.Graphics.FromImage(map);
         g.Clear(System.Drawing.Color.FromArgb(23, 33, 43));
+        if (screen.Width <= 0 || screen.Height <= 0) return map;
         foreach (var p in spots)
         {
             var r = new System.Drawing.Rectangle((p.X - screen.X) * 96 / screen.Width, (p.Y - screen.Y) * 54 / screen.Height, p.W * 96 / screen.Width, p.H * 54 / screen.Height);

@@ -97,18 +97,31 @@ The codebase is intentionally compact and easy to hack on:
 
 ```text
 StageSidebar/
-├── MainWindow.xaml(.cs)   # Core sidebar loop, cards, drag/drop, hotkeys, tray menu
-├── Stage.cs               # 3D perspective card mesh renderer & spring physics
-├── Capture.cs / Wgc.cs    # Window snapshot & Windows Graphics Capture integration
-├── Native.cs              # Win32 / DWM interop helpers
-├── Sound.cs               # Core Audio per-app session state & mute toggle
-├── Features.cs            # Drag feedback, sound badges, Workspaces menu, layout sketches
-├── More.cs / Plus.cs      # Live hover preview popup, desktop icon toggle, rules, export/import
-├── Finish.cs              # Fly transition animation, layout history, workspace files
-├── Bars.cs / ScreenLook.cs# Multi-monitor bar management & wallpaper accent sampling
-├── SearchWindow.cs        # Ctrl+Alt+Space quick switcher
-├── Settings.cs / SettingsWindow.cs  # Atomic JSON persistence & customization UI
-└── scripts/publish.ps1    # Self-contained publish & optional Inno Setup build
+├── Core/
+│   ├── Settings.cs            # Atomic JSON persistence & startup registration
+│   ├── ScreenLook.cs          # Per-monitor layout & visual settings
+│   ├── Spring.cs              # Spring physics solver
+│   └── AppLog.cs              # Local crash & error logger
+├── Interop/
+│   ├── Native.cs              # Win32 / DWM interop & PrintWindow fallback
+│   ├── Wgc.cs                 # Windows Graphics Capture via raw COM/Direct3D11
+│   └── Sound.cs               # Core Audio per-app session state & mute toggle
+├── MultiMonitor/
+│   └── BarManager.cs          # Multi-monitor bar synchronization & display mapping
+├── Features/
+│   ├── Capture.cs             # Background window snapshots & minimized peek
+│   ├── Features.cs            # Drag feedback, sound badges, Workspaces menu, sketches
+│   ├── More.cs                # Async live hover preview, desktop icon toggle, export/import
+│   ├── Plus.cs                # Group rules, auto-coloring, Windows Snap integration
+│   ├── Finish.cs              # Fly transition animation, layout history, themes
+│   └── Extras.cs              # Tray actions, scroll wheel switching, diagnostics
+├── UI/
+│   ├── MainWindow.xaml(.cs)   # Core sidebar loop, cards, drag/drop, hotkeys, tray menu
+│   ├── CardVisual.cs          # 3D perspective card mesh renderer
+│   ├── StageRenderer.cs       # Card arrangement & animation loop
+│   ├── SearchWindow.cs        # Ctrl+Alt+Space quick switcher
+│   └── SettingsWindow.cs      # Customization UI
+└── scripts/publish.ps1        # Self-contained publish & optional Inno Setup build
 ```
 
 ## 🗺️ Roadmap

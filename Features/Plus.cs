@@ -24,7 +24,7 @@ public partial class MainWindow
     readonly HashSet<IntPtr> _ruled = new();
 
     // ---- Windows' own snap, so the divider between the two apps is the real one
-    async void SnapPair(IntPtr left, IntPtr right, IntPtr target)
+    async Task SnapPairAsync(IntPtr left, IntPtr right, IntPtr target)
     {
         if (_snapping) return;
         _snapping = true;
@@ -46,6 +46,7 @@ public partial class MainWindow
             }
             Native.SetForegroundWindow(target);
         }
+        catch (Exception ex) { AppLog.Error("SnapPair", ex); }
         finally { _snapping = false; }
     }
 
@@ -82,7 +83,7 @@ public partial class MainWindow
         else if (list.Count == 2)
         {
             var ordered = list.OrderBy(h => Native.Visible(h, out var r) ? r.Left : 0).ToList();
-            SnapPair(ordered[0], ordered[1], target);
+            _ = SnapPairAsync(ordered[0], ordered[1], target);
         }
         else Native.Split(list, target);
     }

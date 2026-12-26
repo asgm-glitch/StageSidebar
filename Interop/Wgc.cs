@@ -53,6 +53,16 @@ static unsafe class Wgc
         Marshal.Release(o);
     }
 
+    public static void Dispose()
+    {
+        lock (Gate)
+        {
+            foreach (var o in new[] { _pools, _items, _winrt, _context, _device })
+                if (o != 0) Marshal.Release(o);
+            _pools = _items = _winrt = _context = _device = 0;
+        }
+    }
+
     public static BitmapSource? Grab(nint window)
     {
         // needs a system that lets us hide the yellow capture border

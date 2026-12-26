@@ -25,12 +25,16 @@ public class SearchWindow : Window
             list.ItemsSource = windows.Select(h => new KeyValuePair<IntPtr, string>(h, Native.GetTitle(h)))
                 .Where(p => p.Value.Contains(box.Text, StringComparison.CurrentCultureIgnoreCase)).ToList();
             list.DisplayMemberPath = "Value";
-            list.SelectedIndex = 0;
+            if (list.Items.Count > 0) list.SelectedIndex = 0;
         }
         bool closing = false;
         void Pick()
         {
-            if (list.SelectedItem is KeyValuePair<IntPtr, string> p) { open(p.Key); if (!closing) Close(); }
+            if (list.SelectedItem is KeyValuePair<IntPtr, string> p)
+            {
+                open(p.Key);
+                if (!closing) Close();
+            }
         }
         box.TextChanged += (_, _) => Filter();
         PreviewKeyDown += (_, e) =>

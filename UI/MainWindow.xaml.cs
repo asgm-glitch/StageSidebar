@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -66,6 +66,7 @@ public partial class MainWindow : Window
     readonly DispatcherTimer _mouse = new() { Interval = TimeSpan.FromMilliseconds(80) };
     IntPtr _self;
     static SettingsWindow? _settingsWindow;
+    static SearchWindow? _searchWindow;
     bool _shown = true, _menuOpen;
     static bool _pinned;
     DateTime _lastInside = DateTime.Now;
@@ -74,6 +75,7 @@ public partial class MainWindow : Window
     Item? _drag;
     readonly DispatcherTimer _shots = new() { Interval = TimeSpan.FromSeconds(1.5) };
     Point _dragStart;
+    (bool? Light, string Card, string Text, string Accent) _themeKey;
 
     public MainWindow() : this(null) { }
 
@@ -113,18 +115,21 @@ public partial class MainWindow : Window
             int ex = Native.GetWindowLong(_self, Native.GWL_EXSTYLE);
             Native.SetWindowLong(_self, Native.GWL_EXSTYLE, ex | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE);
             HwndSource.FromHwnd(_self)!.AddHook(Hook);
-            if (IsMain) {
+            if (!IsMain) return;
+
             bool ok = Native.RegisterHotKey(_self, 1, 0x0001 | 0x0002, 0x53); // Ctrl+Alt+S
             ok &= Native.RegisterHotKey(_self, 20, 0x0001 | 0x0002, 0x20); // Ctrl+Alt+Space
             for (int n = 1; n <= 9; n++) ok &= Native.RegisterHotKey(_self, n + 1, 0x0001 | 0x0002, (uint)(0x30 + n));
             if (!ok) _tray.ShowBalloonTip(5000, "Stage Sidebar", "بعض الاختصارات محجوزة لبرنامج تاني.", System.Windows.Forms.ToolTipIcon.Warning);
-            }
 
             _onEvent = (_, ev, _, obj, child, _, _) =>
             {
                 if (obj != 0 || child != 0) return;
-                if (ev == 3) { ClearStage(); Colorize(); _stageSoon.Stop(); _stageSoon.Start(); }
-                _soon.Start();
+                foreach (var bar in Bars)
+                {
+                    if (ev == 3) { bar.ClearStage(); bar.Colorize(); bar._stageSoon.Stop(); bar._stageSoon.Start(); }
+                    bar._soon.Start();
+                }
             };
             foreach (var (min, max) in new (uint, uint)[] { (3, 3), (0x0B, 0x0B), (0x16, 0x17), (0x8000, 0x8003), (0x800C, 0x800C), (0x8017, 0x8018) })
                 _hooks.Add(Native.SetWinEventHook(min, max, IntPtr.Zero, _onEvent, 0, 0, 2)); // skip our own windows
@@ -137,12 +142,18 @@ public partial class MainWindow : Window
             _mouse.Tick += (_, _) => TrackMouse();
             _refresh.Start();
             _mouse.Start();
-            _shots.Tick += (_, _) => { _shots.Interval = TimeSpan.FromSeconds(_s.RefreshSec); if (CanCapture && (IsMain || !_s.MirrorScreens)) { var fg = Native.GetForegroundWindow(); // only the window in use changes much
- foreach (var it in _ordered) if (it.Hwnd == fg || it.Bmp == null) Capture(it); Arrange(); } };
+            _shots.Tick += (_, _) =>
+            {
+                _shots.Interval = TimeSpan.FromSeconds(_s.RefreshSec);
+                if (!CanCapture || (!IsMain && _s.MirrorScreens)) return;
+                var fg = Native.GetForegroundWindow(); // only the window in use changes much
+                foreach (var it in _ordered)
+                    if (it.Hwnd == fg || it.Bmp == null) _ = CaptureAsync(it);
+            };
             _shots.Start();
             SyncBars();
             var sweep = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            sweep.Tick += (_, _) => CaptureNext();
+            sweep.Tick += (_, _) => _ = CaptureNextAsync();
             sweep.Start();
             var audio = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             audio.Tick += (_, _) => SoundBadges();
@@ -153,16 +164,21 @@ public partial class MainWindow : Window
 
         Closed += (_, _) =>
         {
-            foreach (var h in _peeking.Keys.ToList()) { PutAway(h); Reveal(h); }
             _refresh.Stop();
             _mouse.Stop();
             _shots.Stop();
-                        for (int id = 1; id <= 10; id++) Native.UnregisterHotKey(_self, id);
-            Native.UnregisterHotKey(_self, 20);
-            foreach (var hook in _hooks) Native.UnhookWinEvent(hook);
+            _soon.Stop();
+            _stageSoon.Stop();
             _tray.Dispose();
             Bars.Remove(this);
             if (!IsMain) return;
+
+            foreach (var h in _peeking.Keys.ToList()) { PutAway(h); Reveal(h); }
+            for (int id = 1; id <= 10; id++) Native.UnregisterHotKey(_self, id);
+            Native.UnregisterHotKey(_self, 20);
+            foreach (var hook in _hooks) Native.UnhookWinEvent(hook);
+            _hooks.Clear();
+            Wgc.Dispose();
             _s.Save();
             Application.Current.Shutdown();
         };
@@ -286,7 +302,7 @@ public partial class MainWindow : Window
         it.Empty = Placeholder(art);
         var twin = Bars.SelectMany(b => b._items).FirstOrDefault(o => o.Hwnd == h && o.Bmp != null);
         if (twin != null) it.Picture.ImageSource = it.Bmp = twin.Bmp;
-        else Capture(it);
+        else _ = CaptureAsync(it);
         return it;
     }
 
@@ -299,7 +315,7 @@ public partial class MainWindow : Window
             bool hover = it.Frame.IsMouseOver || it.Label.IsMouseOver;
             it.Frame.Background = Paint("#01000000");
             it.Title.FontSize = _s.FontSize;
-            
+
             it.Label.Background = Paint("#01000000");
             it.Title.Foreground = it.Close.Foreground = it.Hwnd == active ? _accent : _text;
             it.Close.Visibility = hover ? Visibility.Visible : Visibility.Collapsed;
@@ -313,6 +329,10 @@ public partial class MainWindow : Window
         using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
             @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         bool light = k?.GetValue("AppsUseLightTheme") is 1;
+        var key = ((bool?)light, _s.CardColor, _s.TextColor, _s.AccentColor);
+        if (_themeKey == key) return;
+        _themeKey = key;
+
         Brush Grad(string a, string b) => new LinearGradientBrush(
             (Color)ColorConverter.ConvertFromString(a), (Color)ColorConverter.ConvertFromString(b), 90);
         _card = light ? Grad("#FFFFFF", "#E9E9EF") : Grad("#2E2E38", "#1B1B22");
@@ -344,12 +364,12 @@ public partial class MainWindow : Window
         Arrange();
     }
 
-    static async void Capture(Item it)
+    static async Task CaptureAsync(Item it)
     {
         if (it.Busy) return;
         it.Busy = true;
         try { SetShot(it, await Task.Run(() => Native.Snapshot(it.Hwnd, 560))); }
-        catch { }
+        catch (Exception ex) { AppLog.Error("Capture", ex); }
         finally { it.Busy = false; }
     }
 
@@ -410,7 +430,13 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
-    void OpenSearch() => new SearchWindow(All(), Activate).Show();
+    void OpenSearch()
+    {
+        if (_searchWindow != null) { _searchWindow.Activate(); return; }
+        _searchWindow = new SearchWindow(All(), Activate);
+        _searchWindow.Closed += (_, _) => _searchWindow = null;
+        _searchWindow.Show();
+    }
 
     static void Toggle(List<string> list, string key)
     {
@@ -549,7 +575,8 @@ public partial class MainWindow : Window
             show = (DateTime.Now - _lastInside).TotalMilliseconds < L.HideDelayMs;
 
             double gap = !here ? 999 : L.Side switch { Side.Left => mx - screen.Left, Side.Right => screen.Right - mx, Side.Top => my - screen.Top, _ => screen.Bottom - my };
-            if (L.ProximityReveal && !show && !Native.IsFullScreen(Display.DeviceName)) {
+            if (L.ProximityReveal && !show && !Native.IsFullScreen(Display.DeviceName))
+            {
                 double k = Math.Clamp(1 - gap / L.Reach, 0, 1);
                 near = k * k * (3 - 2 * k) * L.Depth; // eases in and out
                 _along = L.Side is Side.Left or Side.Right ? my - _base.Y : mx - _base.X;
@@ -596,7 +623,8 @@ public partial class MainWindow : Window
             if (!members.Contains(it.Hwnd) && !Native.IsIconic(it.Hwnd)
                 && ScreenOf(it.Hwnd) == Display.DeviceName)
             {
-                SetShot(it, Native.Snapshot(it.Hwnd)); // last picture before it disappears
+                // Avoid blocking the UI thread with WGC sleep loops; fall back to PrintWindow if no cached shot yet
+                if (it.Bmp == null) SetShot(it, Native.Snapshot(it.Hwnd, 400, allowWgc: false));
                 Native.ShowWindow(it.Hwnd, Native.SW_MINIMIZE);
             }
 

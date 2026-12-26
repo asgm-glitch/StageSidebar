@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
@@ -46,10 +46,11 @@ public partial class MainWindow
 
     internal static string? AppId(IntPtr h)
     {
+        IStore? store = null;
         try
         {
             var iid = typeof(IStore).GUID;
-            if (SHGetPropertyStoreForWindow(h, ref iid, out var store) != 0) return null;
+            if (SHGetPropertyStoreForWindow(h, ref iid, out store) != 0 || store == null) return null;
             var key = new Key { Id = new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Pid = 5 };
             if (store.GetValue(ref key, out var v) != 0) return null;
             var id = v.Type == 31 ? Marshal.PtrToStringUni(v.Text) : null;
@@ -57,17 +58,22 @@ public partial class MainWindow
             return id;
         }
         catch { return null; }
+        finally
+        {
+            if (store != null && Marshal.IsComObject(store)) Marshal.ReleaseComObject(store);
+        }
     }
 
     // Store apps (Settings, Photos, WhatsApp...) keep their icon under their app id
     static ImageSource? StoreIcon(IntPtr h)
     {
+        IImages? item = null;
         try
         {
             var id = AppId(h);
             var itemId = typeof(IImages).GUID;
-            if (id == null || SHCreateItemFromParsingName("shell:AppsFolder\\" + id, IntPtr.Zero, ref itemId, out var item) != 0
-                || item.GetImage(new Native.SIZE { cx = 128, cy = 128 }, 4, out var bitmap) != 0) return null;
+            if (id == null || SHCreateItemFromParsingName("shell:AppsFolder\\" + id, IntPtr.Zero, ref itemId, out item) != 0
+                || item == null || item.GetImage(new Native.SIZE { cx = 128, cy = 128 }, 4, out var bitmap) != 0) return null;
             var info = new Header { Size = 40, Width = 128, Height = -128, Planes = 1, Bits = 32 };
             var bits = new byte[128 * 128 * 4];
             var dc = GetDC(IntPtr.Zero);
@@ -77,6 +83,10 @@ public partial class MainWindow
             return lines == 0 ? null : BitmapSource.Create(128, 128, 96, 96, PixelFormats.Pbgra32, null, bits, 512);
         }
         catch { return null; }
+        finally
+        {
+            if (item != null && Marshal.IsComObject(item)) Marshal.ReleaseComObject(item);
+        }
     }
 
     // last resort, so no card is ever left without an icon
@@ -100,13 +110,13 @@ public partial class MainWindow
     // capturing while the pointer moves makes it flicker, and a hidden bar needs no pictures
     bool CanCapture => !_paused && _shown && (DateTime.Now - _movedAt).TotalMilliseconds > 700;
 
-    static string PeekFile => System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StageSidebar", "peek.txt");
+    static string PeekFile => System.IO.Path.Combine(AppLog.LogDirectory, "peek.txt");
 
     static void RecoverPeek()
     {
         try
         {
+            if (!System.IO.File.Exists(PeekFile)) return;
             var a = System.IO.File.ReadAllText(PeekFile).Split('|');
             var h = (IntPtr)long.Parse(a[0]);
             WindowPid(h, out var pid);
@@ -118,10 +128,10 @@ public partial class MainWindow
             }
             System.IO.File.Delete(PeekFile);
         }
-        catch { } // nothing to repair
+        catch (Exception ex) { AppLog.Error("RecoverPeek", ex); }
     }
 
-    async void CaptureNext()
+    async Task CaptureNextAsync()
     {
         if (!CanCapture || (!IsMain && _s.MirrorScreens) || _peekBusy || _drag != null || Presenting() || Native.IsFullScreen() || System.Windows.Input.Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed) return;
         _peekBusy = true;
@@ -129,8 +139,9 @@ public partial class MainWindow
         {
             var hidden = _s.PeekMinimized ? _items.FirstOrDefault(i => i.Bmp == null && !i.Tried && Native.IsIconic(i.Hwnd)) : null;
             if (hidden != null) { await Peek(hidden); Arrange(); }
-            else if (_items.Count > 0) Capture(_items[_next++ % _items.Count]); // background windows stay fresh
+            else if (_items.Count > 0) await CaptureAsync(_items[_next++ % _items.Count]); // background windows stay fresh
         }
+        catch (Exception ex) { AppLog.Error("CaptureNext", ex); }
         finally { _peekBusy = false; }
     }
 
@@ -156,7 +167,7 @@ public partial class MainWindow
             await Task.Delay(450);
             if (!Native.IsIconic(h)) SetShot(it, await Task.Run(() => Native.Snapshot(h, 560)));
         }
-        catch { }
+        catch (Exception ex) { AppLog.Error("Peek", ex); }
         finally
         {
             PutAway(h);

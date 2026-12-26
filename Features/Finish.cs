@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -98,12 +98,22 @@ public partial class MainWindow
         if (old != null) PutBack(old.Spots);
     }
 
+    static void DisposeMenuImages(Forms.ToolStripItemCollection items)
+    {
+        foreach (Forms.ToolStripItem item in items)
+        {
+            item.Image?.Dispose();
+            item.Image = null;
+        }
+    }
+
     Forms.ToolStripMenuItem HistoryMenu()
     {
         var menu = new Forms.ToolStripMenuItem("سجل أشكال الشاشة");
         menu.DropDownItems.Add("(فاضي)");
         menu.DropDownOpening += (_, _) =>
         {
+            DisposeMenuImages(menu.DropDownItems);
             menu.DropDownItems.Clear();
             menu.DropDownItems.Add("احفظ الشكل الحالي", null, (_, _) => Remember());
             foreach (var a in Enumerable.Reverse(_s.History))
@@ -112,6 +122,7 @@ public partial class MainWindow
                 menu.DropDownItems.Add($"{a.Time:dd/MM HH:mm}  {names}", Sketch(a.Spots), (_, _) => PutBack(a.Spots));
             }
         };
+        menu.Disposed += (_, _) => DisposeMenuImages(menu.DropDownItems);
         return menu;
     }
 

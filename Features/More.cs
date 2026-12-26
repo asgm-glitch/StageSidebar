@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Controls;
@@ -60,16 +60,16 @@ public partial class MainWindow
         }
         Add("\uE921", "تصغير", () => Native.ShowWindow(h, Native.SW_MINIMIZE));
         Add("\uE8BB", "قفل", () => CloseApp(h));
-
         Add("\uE74F", "كتم الصوت", () => Sound.ToggleMute(over.App));
 
         var panel = new StackPanel();
-        Image picture;
-        panel.Children.Add(picture = new Image
+        var picture = new Image
         {
-            Source = Native.Snapshot(h, (int)(_s.PreviewWidth * Dpi)) ?? over.Bmp,
-            Width = _s.PreviewWidth, MaxHeight = System.Windows.SystemParameters.WorkArea.Height * 0.75,
-        });
+            Source = over.Bmp,
+            Width = _s.PreviewWidth,
+            MaxHeight = System.Windows.SystemParameters.WorkArea.Height * 0.75,
+        };
+        panel.Children.Add(picture);
         panel.Children.Add(buttons);
         _peek.Child = new Border { Background = _card, CornerRadius = new System.Windows.CornerRadius(12), Padding = new System.Windows.Thickness(8), Child = panel };
         _peek.PopupAnimation = PopupAnimation.Fade;
@@ -90,6 +90,10 @@ public partial class MainWindow
         };
         _peek.IsOpen = true;
 
+        // Fetch high-res snapshot off the UI thread so WGC never blocks animations
+        int initialWidth = (int)(_s.PreviewWidth * Dpi);
+        _ = RefreshPreviewAsync(h, initialWidth, over, picture);
+
         if (!_s.Live) return;
         var live = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         bool busy = false;
@@ -98,12 +102,21 @@ public partial class MainWindow
             if (!_peek.IsOpen || _hovered != over) { live.Stop(); return; }
             if (busy || (DateTime.Now - _movedAt).TotalMilliseconds < 300) return;
             busy = true;
-            int width = (int)(_s.PreviewWidth * Dpi);
-            var frame = await Task.Run(() => Native.Snapshot(h, width)); // off the UI thread, so animations stay smooth
-            busy = false;
-            if (frame != null) picture.Source = frame;
+            try { await RefreshPreviewAsync(h, (int)(_s.PreviewWidth * Dpi), over, picture); }
+            finally { busy = false; }
         };
         live.Start();
+    }
+
+    async Task RefreshPreviewAsync(IntPtr h, int width, Item over, Image picture)
+    {
+        try
+        {
+            var frame = await Task.Run(() => Native.Snapshot(h, width));
+            if (frame != null && _peek.IsOpen && _hovered == over)
+                picture.Source = frame;
+        }
+        catch (Exception ex) { AppLog.Error("RefreshPreview", ex); }
     }
 
     void SetIcons(bool hide)
@@ -157,7 +170,8 @@ public partial class MainWindow
         try
         {
             var path = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", "") as string;
-            using var source = new System.Drawing.Bitmap(path!);
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            using var source = new System.Drawing.Bitmap(path);
             using var one = new System.Drawing.Bitmap(source, 1, 1);
             var c = one.GetPixel(0, 0);
             _s.AccentColor = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
@@ -165,7 +179,7 @@ public partial class MainWindow
             LoadTheme();
             Arrange();
         }
-        catch { }
+        catch (Exception ex) { AppLog.Error("WallpaperColor", ex); }
     }
 
     void Export()
@@ -188,6 +202,10 @@ public partial class MainWindow
             LoadTheme();
             Refresh();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            AppLog.Error("ImportSettings", ex);
+            System.Windows.MessageBox.Show("الملف ده مش إعدادات صالحة.");
+        }
     }
 }

@@ -180,10 +180,10 @@ internal static class Native
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmFrame(IntPtr h, int attr, out RECT r, int size);
 
-    public static System.Windows.Media.Imaging.BitmapSource? Snapshot(IntPtr h, int max = 400)
+    public static System.Windows.Media.Imaging.BitmapSource? Snapshot(IntPtr h, int max = 400, bool allowWgc = true)
     {
         if (IsIconic(h) || IsHungAppWindow(h) || !GetWindowRect(h, out var w)) return null;
-        if (Wgc.Grab(h) is { } shot)
+        if (allowWgc && Wgc.Grab(h) is { } shot)
         {
             System.Windows.Media.Imaging.BitmapSource small = shot.PixelWidth > max
                 ? new System.Windows.Media.Imaging.TransformedBitmap(shot, new System.Windows.Media.ScaleTransform((double)max / shot.PixelWidth, (double)max / shot.PixelWidth)) : shot;
