@@ -1,0 +1,24 @@
+name: Feature Request
+description: Suggest an improvement or new feature for Stage Sidebar
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Idea / الفكرة أو المشكلة
+      description: What workflow or problem would this improve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution / الحل المقترح
+      description: Describe how you envision this working.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context
+      description: Any references, mockups, or examples from other window managers.

@@ -1,0 +1,41 @@
+# .NET build output
+**/bin/
+**/obj/
+
+# Visual Studio and IDE files
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Generated publish and installer output
+artifacts/
+installer/*.exe
+installer/*.iss
+
+# Local logs and temporary files
+*.log
+*.tmp
+*.bak
+*.corrupt
+Thumbs.db
+Desktop.ini
+
+# Stray personal screenshots / profile images
+Pasted image *.png
+profile.png
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+credentials.json
+secrets.json
+.aws/
+.ssh/

@@ -1,0 +1,37 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish win-x64 (self-contained)
+        run: dotnet publish .\StageSidebar.csproj -c Release -r win-x64 --self-contained true -o .\artifacts\publish
+
+      - name: Package portable zip
+        shell: pwsh
+        run: Compress-Archive -Path .\artifacts\publish\* -DestinationPath .\artifacts\StageSidebar-win-x64.zip -Force
+
+      - name: Upload portable zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StageSidebar-win-x64
+          path: artifacts/StageSidebar-win-x64.zip
+          if-no-files-found: error

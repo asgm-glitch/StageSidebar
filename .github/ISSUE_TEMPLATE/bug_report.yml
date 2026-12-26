@@ -1,0 +1,47 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Stage Sidebar (Arabic or English welcome)
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Description / وصف المشكلة
+      description: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce / خطوات إعادة المشكلة
+      description: List the steps in order.
+      placeholder: |
+        1. Launch Stage Sidebar
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior / النتيجة المتوقعة
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows Version / إصدار ويندوز
+      placeholder: "e.g. Windows 11 24H2 (10.0.26100)"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Stage Sidebar Version
+      placeholder: "e.g. v1.0.0 or commit hash"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy Check
+      options:
+        - label: I removed any personal data or sensitive window titles from attached logs/screenshots.
+          required: true

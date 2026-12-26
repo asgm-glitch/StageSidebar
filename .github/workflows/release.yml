@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag.StartsWith("v")) {
+            $ver = $tag.Substring(1)
+          } else {
+            $ver = "1.0.0"
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "ver=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Publish win-x64 (self-contained)
+        run: dotnet publish .\StageSidebar.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ steps.version.outputs.ver }} -p:AssemblyVersion=${{ steps.version.outputs.ver }}.0 -p:FileVersion=${{ steps.version.outputs.ver }}.0 -o .\artifacts\publish
+
+      - name: Package portable zip
+        shell: pwsh
+        run: Compress-Archive -Path .\artifacts\publish\* -DestinationPath .\artifacts\StageSidebar-${{ steps.version.outputs.ver }}-win-x64.zip -Force
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc .\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          Move-Item -Force .\artifacts\installer\StageSidebar-Setup.exe ".\artifacts\StageSidebar-Setup-${{ steps.version.outputs.ver }}.exe"
+
+      - name: Generate SHA256 checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem .\artifacts\*.zip, .\artifacts\*.exe
+          $lines = $files | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          $lines | Set-Content -Encoding ascii .\artifacts\SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/StageSidebar-${{ steps.version.outputs.ver }}-win-x64.zip
+            artifacts/StageSidebar-Setup-${{ steps.version.outputs.ver }}.exe
+            artifacts/SHA256SUMS.txt
